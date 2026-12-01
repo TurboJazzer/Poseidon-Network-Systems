@@ -39,7 +39,7 @@ export const createListingsHandler = (getDb, fetchFn = fetch) => async (req) => 
 
     const rows = await db.sql`
       SELECT id::int AS id, model, cpu, ram, storage, screen, unit_condition, availability, website_text,
-             our_price_excl_vat::float8 AS price_excl_vat, (photo_ok AND card_image IS NOT NULL) AS has_photo, EXTRACT(EPOCH FROM card_image_at)::int AS pv
+             our_price_excl_vat::float8 AS price_excl_vat, (photo_ok AND card_image IS NOT NULL) AS has_photo, photo_stale, EXTRACT(EPOCH FROM card_image_at)::int AS pv
       FROM dell_offers
       WHERE published AND status = 'listed' AND our_price_excl_vat IS NOT NULL
       ORDER BY updated_at DESC, id DESC

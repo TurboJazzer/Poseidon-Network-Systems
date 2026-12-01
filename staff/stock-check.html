@@ -81,7 +81,15 @@ button,select,input{font:inherit;color:inherit}
     if (!d.report) { when.textContent = 'No check has run yet. It runs every morning, or press Check again now.'; return; }
     var t = new Date(d.checked_at);
     var c = d.report.counts;
-    when.textContent = 'Last checked ' + t.toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }) + '. ' + c.action + ' out of stock at Universe Direct, ' + c.check + ' to check, ' + c.info + ' good news, ' + c.ok + ' fine.';
+    when.textContent = 'Last checked ' + t.toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }) + '. ' + c.action + ' out of stock at Universe Direct, ' + c.check + ' to check, ' + c.info + ' good news, ' + c.ok + ' fine' + (c.price_changed ? ', ' + c.price_changed + ' with a price change' : '') + '.';
+    var ph = (d.report.photos && d.report.photos.changed) || [];
+    ph.forEach(function (p) {
+      var card = el('article', 'card'), top = el('div', 'top');
+      top.appendChild(el('h2', '', p.model)); top.appendChild(el('span', 'badge ' + (BADGE.check || ''), 'Photo changed'));
+      card.appendChild(top);
+      card.appendChild(el('p', '', 'Universe Direct has a new product photo.' + (p.stale ? ' Open Dell offers and press Update website picture, so the picture on the website matches.' : ' This offer has no website picture yet, so the new photo is used when you make it.')));
+      list.appendChild(card);
+    });
     d.report.lines.forEach(function (l) {
       var card = el('article', 'card'), top = el('div', 'top');
       top.appendChild(el('h2', '', l.model)); top.appendChild(el('span', 'badge ' + (BADGE[l.level] || ''), LABEL[l.level] || l.level));
@@ -89,7 +97,7 @@ button,select,input{font:inherit;color:inherit}
       card.appendChild(el('p', 'meta', 'Website says: ' + l.website));
       card.appendChild(el('p', '', l.note));
       if (l.matches && l.matches.length) {
-        card.appendChild(el('p', 'meta', 'Universe Direct variants: ' + l.matches.map(function (m) { return m.name + ' (' + (m.in_stock ? 'in stock' : 'out') + ')'; }).join('; ')));
+        card.appendChild(el('p', 'meta', 'Universe Direct variants: ' + l.matches.map(function (m) { return m.name + ' (' + (m.in_stock ? 'in stock' : 'out') + (typeof m.price === 'number' ? ', R' + m.price.toLocaleString('en-ZA') + ' excl. VAT' : '') + (m.on_sale ? ', on sale' : '') + ')'; }).join('; ')));
       }
       list.appendChild(card);
     });

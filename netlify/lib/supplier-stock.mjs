@@ -9,6 +9,7 @@
 //
 // Public data only. No secrets are needed to read either source.
 import pageStock from "./page-stock.js";
+import { watchOfferPhotos } from "./offer-photos.mjs";
 
 const { readPageProducts } = pageStock;
 
@@ -17,9 +18,10 @@ const TIMEOUT_MS = 15000;
 const UA = "PNS-morning-stock-check/1.0";
 
 // "Dell Latitude 5400" -> { code: "5400", form: null }; "Dell OptiPlex 3080 SFF" -> { code: "3080", form: "sff" }
+// Monitor codes carry letters round the number: "Dell U2715H 27in Monitor" -> { code: "U2715H" } (also P2717H, U3419W, U2713HM).
 export const modelKey = (name) => {
   const s = String(name || "");
-  const m = /\b(R\d{3}|T\d{3}|\d{4}|\d{3})\b/i.exec(s);
+  const m = /\b([A-Z]{1,3}\d{4}[A-Z]{0,3}|R\d{3}|T\d{3}|\d{4}|\d{3})\b/i.exec(s);
   if (!m) return null;
   let form = null;
   if (/\bsff\b/i.test(s)) form = "sff";
@@ -53,8 +55,22 @@ export const fetchSupplierProducts = async (fetchFn, code) => {
     name: decodeName(p.name),
     in_stock: p.is_in_stock === true,
     url: typeof p.permalink === "string" ? p.permalink : null,
+    price: supplierPrice(p),
+    on_sale: p.on_sale === true,
   }));
 };
+
+// Universe Direct sends prices in minor units ("194000" with currency_minor_unit 2 is R1,940.00), excl. VAT.
+// This is the same figure the website shows as "excl. VAT", so the two can be compared directly.
+export const supplierPrice = (p) => {
+  const pr = p && p.prices;
+  if (!pr || pr.price === undefined || pr.price === null || pr.price === "") return null;
+  const minor = Number.isInteger(pr.currency_minor_unit) ? pr.currency_minor_unit : 2;
+  const n = Number(pr.price) / 10 ** minor;
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+};
+
+const money = (n) => "R" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 const SELLING_NOW = (a) => !/coming soon|out of stock/i.test(String(a || ""));
 
@@ -92,7 +108,27 @@ export const classify = (product, matches, error) => {
   } else {
     line.note = `Universe Direct has ${line.supplier_in_stock} of ${matches.length} variant${matches.length === 1 ? "" : "s"} in stock.`;
   }
-  line.matches = matches.slice(0, 12).map((m) => ({ name: m.name, in_stock: m.in_stock }));
+  // Price: the website price (excl. VAT) should equal the price of at least one Universe Direct variant of the model.
+  // If it equals none of them, Universe Direct has changed its price (or a deal has ended) since the website was set.
+  const sitePrice = typeof product.price === "number" && Number.isFinite(product.price) ? product.price : null;
+  const prices = [...new Set(matches.map((m) => m.price).filter((x) => typeof x === "number"))].sort((a, b) => a - b);
+  if (sitePrice !== null && prices.length) {
+    line.website_price = sitePrice;
+    line.supplier_prices = prices;
+    if (!prices.some((x) => Math.abs(x - sitePrice) < 1)) {
+      line.price_changed = true;
+      const them = prices.length === 1 ? `Universe Direct now shows ${money(prices[0])}` : `Universe Direct variants now show ${prices.map(money).join(", ")}`;
+      line.note += ` Price differs: the website shows ${money(sitePrice)} excl. VAT and ${them}. Update the price on the Website stock page or Dell offers page if Universe Direct changed it, or ignore this if you set your own price.`;
+      if (line.level === "ok" || line.level === "info") line.level = "check";
+    }
+  }
+  const sale = matches.filter((m) => m.on_sale);
+  if (sale.length) {
+    line.on_sale = true;
+    line.note += ` Universe Direct has ${sale.length === 1 ? "this variant" : sale.length + " variants"} on sale right now, and a sale can end without notice, so the price may change.`;
+    if (line.level === "ok") line.level = "info";
+  }
+  line.matches = matches.slice(0, 12).map((m) => ({ name: m.name, in_stock: m.in_stock, price: m.price, on_sale: m.on_sale }));
   return line;
 };
 
@@ -119,7 +155,7 @@ export const buildReport = async (products, fetchFn) => {
   }
   lines.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
   const count = (l) => lines.filter((x) => x.level === l).length;
-  return { checked_at: new Date().toISOString(), counts: { action: count("action"), check: count("check"), info: count("info"), ok: count("ok") }, lines };
+  return { checked_at: new Date().toISOString(), counts: { action: count("action"), check: count("check"), info: count("info"), ok: count("ok"), price_changed: lines.filter((x) => x.price_changed).length }, lines };
 };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -128,16 +164,24 @@ const COLOUR = { action: "#B3261E", check: "#92400E", info: "#1D5F3A", ok: "#4A5
 
 export const emailParts = (report) => {
   const { action, check, info } = report.counts;
-  const subject = action
-    ? `Dell stock check: ${action} item${action === 1 ? "" : "s"} out of stock at Universe Direct`
+  const photos = report.photos && Array.isArray(report.photos.changed) ? report.photos.changed : [];
+  const subject = !action && !check && photos.length
+    ? `Dell stock check: Universe Direct changed the photo on ${photos.length} offer${photos.length === 1 ? "" : "s"}`
+    : action
+    ? `Dell stock check: ${action} item${action === 1 ? "" : "s"} out of stock at Universe Direct${report.counts.price_changed ? `, ${report.counts.price_changed} price change${report.counts.price_changed === 1 ? "" : "s"}` : ""}`
     : check
       ? `Dell stock check: ${check} item${check === 1 ? "" : "s"} to check`
       : "Dell stock check: everything on the website matches Universe Direct";
+  const photoText = photos.map((p) => `[Photo changed] ${p.model} - Universe Direct has a new product photo.${p.stale ? " Rebuild the website picture on the Dell offers page." : " It has no website picture yet, so the new photo will be used when you make it."}`);
   const text = [subject, ""]
+    .concat(photoText)
     .concat(report.lines.map((l) => `[${LABEL[l.level]}] ${l.model} (website: ${l.website}) - ${l.note}`))
     .concat(["", "Full report: https://poseidon-network.com/staff/stock-check.html"])
     .join("\n");
-  const rows = report.lines
+  const photoRows = photos
+    .map((p) => `<tr><td style="padding:8px 10px;border-bottom:1px solid #E4E9F5"><strong>${esc(p.model)}</strong></td><td style="padding:8px 10px;border-bottom:1px solid #E4E9F5;color:#92400E"><strong>Photo changed at Universe Direct</strong><br>${p.stale ? "Rebuild the website picture on the Dell offers page so it matches." : "No website picture yet, so the new photo will be used when you make it."}</td></tr>`)
+    .join("");
+  const rows = photoRows + report.lines
     .map((l) => `<tr><td style="padding:8px 10px;border-bottom:1px solid #E4E9F5"><strong>${esc(l.model)}</strong><br><span style="color:#4A5578;font-size:12px">Website: ${esc(l.website)}</span></td><td style="padding:8px 10px;border-bottom:1px solid #E4E9F5;color:${COLOUR[l.level]}"><strong>${esc(LABEL[l.level])}</strong><br>${esc(l.note)}</td></tr>`)
     .join("");
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#0D1B4B"><h2 style="margin:0 0 12px">${esc(subject)}</h2><table style="border-collapse:collapse;width:100%">${rows}</table><p style="color:#4A5578;font-size:12px">Checked against the live refurbished Dell page. Nothing on the website was changed. <a href="https://poseidon-network.com/staff/stock-check.html">Open the full report</a></p></div>`;
@@ -157,7 +201,7 @@ const sendEmail = async (fetchFn, env, parts) => {
   return res.ok ? "sent" : `failed (${res.status})`;
 };
 
-export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, log = console, read = readPageProducts, email = true }) => {
+export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, log = console, read = readPageProducts, email = true, watchPhotos = watchOfferPhotos }) => {
   let products;
   try {
     products = await read(fetchFn);
@@ -171,6 +215,13 @@ export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, lo
     return { ok: false };
   }
   const report = await buildReport(products, fetchFn);
+  // Photos: a changed Universe Direct photo means the stored website picture of that offer is out of date.
+  try {
+    report.photos = await watchPhotos({ db, fetchFn, log });
+  } catch (err) {
+    log.error("stock-check: photo watch failed:", err && err.message ? err.message : err);
+    report.photos = { checked: 0, baselined: 0, changed: [], gone: [], no_photo: 0, errors: 1 };
+  }
   await db.sql`
     INSERT INTO stock_check_report (id, report, checked_at)
     VALUES (1, ${JSON.stringify(report)}::jsonb, NOW())

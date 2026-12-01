@@ -56,7 +56,7 @@ export const createCardHandler = (getDb) => async (req) => {
     if (!isJpeg(buf)) return json({ error: "That is not a JPEG picture." }, 400);
 
     const rows = await db.sql`
-      UPDATE dell_offers SET card_image = ${m[1]}, card_image_at = NOW(), photo_ok = TRUE, updated_at = NOW()
+      UPDATE dell_offers SET card_image = ${m[1]}, card_image_at = NOW(), photo_ok = TRUE, photo_stale = FALSE, updated_at = NOW()
       WHERE id = ${id} RETURNING id::int AS id`;
     return rows.length ? json({ saved: rows[0].id }) : json({ error: "Offer not found." }, 404);
   } catch (err) {

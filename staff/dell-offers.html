@@ -300,8 +300,13 @@ form h2{font-size:22px;margin-bottom:14px}
     } else {
       wp.appendChild(el('p', 'none', 'Not made yet. Make it before publishing.'));
     }
+    if (o.photo_stale) {
+      var sw = el('p', 'none', 'Universe Direct changed its photo' + (o.image_changed_at ? ' on ' + String(o.image_changed_at).slice(0, 10) : '') + '. Press Update website picture so the picture on the website matches.');
+      sw.style.color = '#92400E'; sw.style.fontWeight = '600';
+      wp.appendChild(sw);
+    }
     box.appendChild(wp);
-    var mk = el('button', 'btn ghost', o.photo_ok ? 'Change website picture' : 'Make website picture');
+    var mk = el('button', o.photo_stale ? 'btn' : 'btn ghost', o.photo_stale ? 'Update website picture' : (o.photo_ok ? 'Change website picture' : 'Make website picture'));
     mk.type = 'button';
     mk.addEventListener('click', function () { openPicture(o, false); });
     box.appendChild(mk);
@@ -339,7 +344,8 @@ form h2{font-size:22px;margin-bottom:14px}
     var top = el('div', 'top');
     top.appendChild(el('h2', '', o.model));
     var bd = el('span', 'badge s-' + o.status, o.status);
-    if (o.published) { var w = el('span', 'badge s-web', 'On website'); var wrap = el('span'); wrap.style.whiteSpace = 'nowrap'; wrap.appendChild(bd); wrap.appendChild(w); top.appendChild(wrap); } else top.appendChild(bd);
+    var stl = o.photo_stale ? el('span', 'badge', 'Photo changed') : null; if (stl) { stl.style.background = '#FEF3C7'; stl.style.color = '#92400E'; }
+    if (o.published) { var w = el('span', 'badge s-web', 'On website'); var wrap = el('span'); wrap.style.whiteSpace = 'nowrap'; wrap.appendChild(bd); wrap.appendChild(w); if (stl) wrap.appendChild(stl); top.appendChild(wrap); } else { top.appendChild(bd); if (stl) top.appendChild(stl); }
     c.appendChild(top);
     c.appendChild(photo(o));
     var sp = specLine(o);

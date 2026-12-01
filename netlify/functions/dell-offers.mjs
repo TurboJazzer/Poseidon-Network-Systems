@@ -177,7 +177,7 @@ export const createHandler = (getDb) => async (req) => {
         SELECT id::int AS id, model, cpu, ram, storage, screen, unit_condition, supplier,
                supplier_price_excl_vat::float8 AS supplier_price_excl_vat,
                our_price_excl_vat::float8 AS our_price_excl_vat,
-               source_ref, source_url, image_url, availability, website_text, published, photo_ok, EXTRACT(EPOCH FROM card_image_at)::int AS card_v,
+               source_ref, source_url, image_url, availability, website_text, published, photo_ok, photo_stale, image_changed_at::text AS image_changed_at, EXTRACT(EPOCH FROM card_image_at)::int AS card_v,
                first_seen::text AS first_seen, status, notes,
                created_at, updated_at
         FROM dell_offers
@@ -220,7 +220,7 @@ export const createHandler = (getDb) => async (req) => {
         RETURNING id::int AS id, model, cpu, ram, storage, screen, unit_condition, supplier,
                supplier_price_excl_vat::float8 AS supplier_price_excl_vat,
                our_price_excl_vat::float8 AS our_price_excl_vat,
-               source_ref, source_url, image_url, availability, website_text, published, photo_ok, EXTRACT(EPOCH FROM card_image_at)::int AS card_v,
+               source_ref, source_url, image_url, availability, website_text, published, photo_ok, photo_stale, image_changed_at::text AS image_changed_at, EXTRACT(EPOCH FROM card_image_at)::int AS card_v,
                first_seen::text AS first_seen, status, notes,
                created_at, updated_at`;
       return json({ offer: rows[0] }, 201);
@@ -247,7 +247,7 @@ export const createHandler = (getDb) => async (req) => {
       RETURNING id::int AS id, model, cpu, ram, storage, screen, unit_condition, supplier,
              supplier_price_excl_vat::float8 AS supplier_price_excl_vat,
              our_price_excl_vat::float8 AS our_price_excl_vat,
-             source_ref, source_url, image_url, availability, website_text, published, photo_ok, EXTRACT(EPOCH FROM card_image_at)::int AS card_v,
+             source_ref, source_url, image_url, availability, website_text, published, photo_ok, photo_stale, image_changed_at::text AS image_changed_at, EXTRACT(EPOCH FROM card_image_at)::int AS card_v,
                first_seen::text AS first_seen, status, notes,
              created_at, updated_at`;
     return rows.length ? json({ offer: rows[0] }) : json({ error: "Offer not found." }, 404);
