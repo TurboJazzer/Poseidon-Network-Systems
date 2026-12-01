@@ -240,7 +240,7 @@ export const createHandler = (getDb) => async (req) => {
         supplier_price_excl_vat = ${v.supplier_price_excl_vat}, our_price_excl_vat = ${v.our_price_excl_vat},
         source_ref = ${v.source_ref}, source_url = ${v.source_url},
         availability = ${v.availability}, website_text = ${v.website_text}, published = ${v.published},
-        image_url = ${v.image_url}, image_checked_at = CASE WHEN ${v.image_url}::text IS DISTINCT FROM image_url THEN NULL ELSE image_checked_at END,
+        image_url = ${v.image_url}, image_checked_at = CASE WHEN ${v.image_url}::text IS DISTINCT FROM image_url OR ${v.source_url}::text IS DISTINCT FROM source_url THEN NULL ELSE image_checked_at END,
         first_seen = COALESCE(${v.first_seen}::date, first_seen),
         status = ${v.status}, notes = ${v.notes}, updated_at = NOW()
       WHERE id = ${id}

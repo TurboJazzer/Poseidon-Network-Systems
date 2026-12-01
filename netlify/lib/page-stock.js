@@ -152,7 +152,7 @@ function productFromCard(c) {
 
 function productFromOffer(o) {
   const specs = [o.cpu, o.ram, o.storage, o.screen].filter(Boolean).join(' · ');
-  const defaultNote = o.unit_condition === 'refurbished' ? 'Factory reconditioned and tested, with a 1-year warranty.' : undefined;
+  const defaultNote = o.unit_condition === 'refurbished' ? 'Factory reconditioned and tested, with a ' + (/poweredge|\bR\d{3}\b|\bserver\b/i.test(o.model || '') ? '3' : '1') + '-year warranty.' : undefined;
   const p = {
     name: /^dell\s/i.test(o.model) ? o.model : 'Dell ' + o.model,
     category: categoryOf(o.model),

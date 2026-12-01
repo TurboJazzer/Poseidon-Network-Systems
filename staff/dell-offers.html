@@ -134,7 +134,7 @@ form h2{font-size:22px;margin-bottom:14px}
         <div class="hint">Supplier photo, found automatically. It is only used to make the Poseidon website picture and is never shown on the website itself.</div></div>
       <div class="f full"><label for="f-source_ref">Email reference (optional)</label><input id="f-source_ref" name="source_ref" maxlength="200" placeholder="Used to stop the same offer being saved twice">
         <div class="hint">Leave blank unless you have a reference such as the email thread id.</div></div>
-      <div class="f full"><label for="f-website_text">Website description (public)</label><textarea id="f-website_text" name="website_text" maxlength="300" placeholder="Factory reconditioned and tested, includes keyboard and mouse and 1-year warranty."></textarea>
+      <div class="f full"><label for="f-website_text">Website description (public)</label><textarea id="f-website_text" name="website_text" maxlength="300" placeholder="Leave blank for the standard wording (1-year warranty, 3-year for servers)."></textarea>
         <div class="hint">Shown on the Poseidon Network website. Do not put supplier names, prices or internal notes here. Leave blank for the standard wording.</div></div>
       <div class="f"><label for="f-availability">Website badge</label>
         <select id="f-availability" name="availability"><option value="in_stock">In stock</option><option value="coming_soon">Coming soon (pre-order)</option><option value="to_order">Available to order</option><option value="out_of_stock">Out of stock</option></select></div>
@@ -337,6 +337,13 @@ form h2{font-size:22px;margin-bottom:14px}
     api('PUT', '?id=' + o.id, toPayload(o, { published: on }))
       .then(function (d) { replace(d.offer); say(on ? o.model + ' is now on the website.' : o.model + ' is off the website.', 'okmsg'); render(); })
       .catch(function (e) { say(e.message, 'err'); btn.disabled = false; });
+  }
+
+  // Warranty years for the seal: a "3-year" in the website description wins, servers get 3, everything else 1.
+  function warrantyYears(o) {
+    var m = /(\d)[- ]year/i.exec(o.website_text || '');
+    if (m && +m[1] >= 1) return +m[1];
+    return /poweredge|\bR\d{3}\b|\bserver\b/i.test(o.model || '') ? 3 : 1;
   }
 
   function card(o) {
@@ -666,8 +673,9 @@ form h2{font-size:22px;margin-bottom:14px}
     if (o.unit_condition === 'refurbished' && A.seal) {
       ctx.drawImage(A.seal, 794, 800, 190, 190);
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '400 76px ' + OPEN; ctx.fillText('1', 889, 866);
-      spacing(ctx, 1); ctx.font = '700 26px ' + OPEN; ctx.fillText('YEAR', 889, 922);
+      var wy = warrantyYears(o);
+      ctx.font = '400 76px ' + OPEN; ctx.fillText(String(wy), 889, 866);
+      spacing(ctx, 1); ctx.font = '700 26px ' + OPEN; ctx.fillText(wy === 1 ? 'YEAR' : 'YEARS', 889, 922);
       spacing(ctx, 1.5); ctx.font = '700 13px ' + OPEN; ctx.fillText('WARRANTY', 889, 946); spacing(ctx, 0);
     }
 

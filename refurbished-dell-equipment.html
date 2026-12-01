@@ -455,7 +455,7 @@
     }
     var spec = [o.cpu, o.ram, o.storage, o.screen].filter(Boolean).join(' \u00b7 ');
     if (spec) c.appendChild(el('p', 'font-size:13px;color:#5A6588;font-family:monospace;margin:0 0 12px;', spec));
-    var text = o.website_text || (o.unit_condition === 'refurbished' ? 'Factory reconditioned and tested, with a 1-year warranty.' : '');
+    var text = o.website_text || (o.unit_condition === 'refurbished' ? 'Factory reconditioned and tested, with a ' + (/poweredge|\bR\d{3}\b|\bserver\b/i.test(o.model || '') ? '3' : '1') + '-year warranty.' : '');
     if (text) c.appendChild(el('p', 'font-size:14px;color:#4A5578;line-height:1.6;margin:0 0 12px;', text));
     var pr = el('div', 'font-size:20px;font-weight:700;color:#0D1B4B;margin-bottom:2px;', money(o.price_excl_vat) + ' ');
     pr.appendChild(el('span', 'font-size:12px;font-weight:500;color:#5A6588;', 'excl. VAT'));
