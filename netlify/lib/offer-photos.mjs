@@ -57,7 +57,8 @@ export const decide = (offer, now) => {
   return { action: "changed", image: now.image, followLink, stale: !!offer.photo_ok };
 };
 
-export const watchOfferPhotos = async ({ db, fetchFn = fetch, log = console, pauseMs = 250 }) => {
+export const watchOfferPhotos = async ({ db, fetchFn = fetch, log = console, pauseMs = 250, budgetMs = 20000 }) => {
+  const started = Date.now();
   const out = { checked: 0, baselined: 0, changed: [], gone: [], no_photo: 0, errors: 0 };
   let offers;
   try {
@@ -65,7 +66,7 @@ export const watchOfferPhotos = async ({ db, fetchFn = fetch, log = console, pau
       SELECT id::int AS id, model, source_url, image_url, supplier_image_seen, photo_ok
       FROM dell_offers
       WHERE status IN ('new', 'listed') AND source_url IS NOT NULL
-      ORDER BY id
+      ORDER BY image_watch_at ASC NULLS FIRST, id
       LIMIT 120`;
   } catch (err) {
     log.error("photo-watch: could not read offers:", err && err.message ? err.message : err);
@@ -73,6 +74,7 @@ export const watchOfferPhotos = async ({ db, fetchFn = fetch, log = console, pau
     return out;
   }
   for (const o of offers) {
+    if (Date.now() - started > budgetMs) { out.stopped_early = true; break; } // finish inside the function time limit; the rest go first next time
     const slug = slugFromUrl(o.source_url);
     if (!slug) continue;
     try {
@@ -106,4 +108,16 @@ export const watchOfferPhotos = async ({ db, fetchFn = fetch, log = console, pau
     if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
   }
   return out;
+};
+
+// Instant, no network: the offers whose Universe Direct photo changed and still need attention
+// (website picture out of date, or changed in the last 36 hours). Used by the morning stock check.
+export const readPhotoChanges = async ({ db }) => {
+  const rows = await db.sql`
+    SELECT id::int AS id, model, photo_stale
+    FROM dell_offers
+    WHERE status IN ('new', 'listed')
+      AND (photo_stale = TRUE OR image_changed_at > NOW() - INTERVAL '36 hours')
+    ORDER BY id`;
+  return { checked: 0, baselined: 0, changed: rows.map((r) => ({ id: r.id, model: r.model, stale: !!r.photo_stale })), gone: [], no_photo: 0, errors: 0 };
 };

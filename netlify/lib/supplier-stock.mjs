@@ -9,7 +9,7 @@
 //
 // Public data only. No secrets are needed to read either source.
 import pageStock from "./page-stock.js";
-import { watchOfferPhotos } from "./offer-photos.mjs";
+import { readPhotoChanges } from "./offer-photos.mjs";
 
 const { readPageProducts } = pageStock;
 
@@ -201,7 +201,7 @@ const sendEmail = async (fetchFn, env, parts) => {
   return res.ok ? "sent" : `failed (${res.status})`;
 };
 
-export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, log = console, read = readPageProducts, email = true, watchPhotos = watchOfferPhotos }) => {
+export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, log = console, read = readPageProducts, email = true, watchPhotos = readPhotoChanges }) => {
   let products;
   try {
     products = await read(fetchFn);
@@ -214,7 +214,18 @@ export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, lo
     }
     return { ok: false };
   }
-  const report = await buildReport(products, fetchFn);
+  let report;
+  try {
+    report = await buildReport(products, fetchFn);
+  } catch (err) {
+    const why = err && err.message ? err.message : String(err);
+    log.error("stock-check: the check itself failed:", why);
+    if (email) {
+      const msg = "The Dell stock check started but could not finish this morning (" + why + "). Nothing on the website was changed. Open the staff stock check page and press Check again now.";
+      await sendEmail(fetchFn, env, { subject: "Dell stock check could not run", text: msg, html: `<p>${esc(msg)}</p>` }).catch(() => {});
+    }
+    return { ok: false };
+  }
   // Photos: a changed Universe Direct photo means the stored website picture of that offer is out of date.
   try {
     report.photos = await watchPhotos({ db, fetchFn, log });
@@ -222,10 +233,14 @@ export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, lo
     log.error("stock-check: photo watch failed:", err && err.message ? err.message : err);
     report.photos = { checked: 0, baselined: 0, changed: [], gone: [], no_photo: 0, errors: 1 };
   }
-  await db.sql`
-    INSERT INTO stock_check_report (id, report, checked_at)
-    VALUES (1, ${JSON.stringify(report)}::jsonb, NOW())
-    ON CONFLICT (id) DO UPDATE SET report = EXCLUDED.report, checked_at = NOW()`;
+  try {
+    await db.sql`
+      INSERT INTO stock_check_report (id, report, checked_at)
+      VALUES (1, ${JSON.stringify(report)}::jsonb, NOW())
+      ON CONFLICT (id) DO UPDATE SET report = EXCLUDED.report, checked_at = NOW()`;
+  } catch (err) {
+    log.error("stock-check: could not save the report:", err && err.message ? err.message : err); // still email it
+  }
   let mail = "skipped";
   if (email) {
     try {
