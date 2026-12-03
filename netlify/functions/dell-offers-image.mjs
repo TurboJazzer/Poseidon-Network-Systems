@@ -20,6 +20,9 @@ const RECHECK_MINUTES = 360; // do not search again for 6 hours after a miss
 
 const PRODUCT_URL_RE = /^https:\/\/www\.universedirect\.co\.za\/product\/[a-z0-9-]+\/?(?:[?#].*)?$/i;
 
+// Universe Direct's generic stand-in pictures (not the real product flyer): never use these as the photo.
+export const PLACEHOLDER_RE = /\/\d{5,}_laptops?[^/]*$|placeholder|woocommerce-placeholder/i;
+
 const unescapeHtml = (s) => s.replace(/&amp;/g, "&").replace(/&#0?38;/g, "&").replace(/&quot;/g, '"');
 
 // Full-size picture address from a product page's html (not the 600px thumbnail).
@@ -31,7 +34,7 @@ export const imageFromProductHtml = (html) => {
   if (og) cands.push(og[1]);
   for (const c of cands) {
     const u = unescapeHtml(c).replace(/-\d+x\d+(\.\w+)$/, "$1");
-    if (IMAGE_URL_RE.test(u)) return u;
+    if (IMAGE_URL_RE.test(u) && !PLACEHOLDER_RE.test(u)) return u;
   }
   return null;
 };
@@ -58,26 +61,31 @@ const getText = async (fetchFn, url) => {
 };
 
 export const findImageUrl = async (offer, fetchFn) => {
-  const pages = [];
-  if (offer.source_url && PRODUCT_URL_RE.test(offer.source_url)) pages.push(offer.source_url);
-  if (!pages.length) {
-    const nums = tokens(offer.model).filter((t) => /\d/.test(t));
-    const queries = [offer.model, nums[0]].filter(Boolean);
-    for (const q of queries) {
+  const tryPages = async (pages) => {
+    for (const p of pages) {
       try {
-        const html = await getText(fetchFn, `https://${HOST}/?s=${encodeURIComponent(q)}&post_type=product`);
-        pages.push(...rankProducts(html, offer.model).slice(0, 2));
+        const img = imageFromProductHtml(await getText(fetchFn, p));
+        if (img) return img;
       } catch (_) {}
-      if (pages.length) break;
     }
+    return null;
+  };
+  // 1. the offer's own Universe Direct product page
+  if (offer.source_url && PRODUCT_URL_RE.test(offer.source_url)) {
+    const img = await tryPages([offer.source_url]);
+    if (img) return img;
   }
-  for (const p of pages) {
+  // 2. otherwise (or when that page only has a stand-in picture) a search for the model
+  const found = [];
+  const nums = tokens(offer.model).filter((t) => /\d/.test(t));
+  for (const q of [offer.model, nums[0]].filter(Boolean)) {
     try {
-      const img = imageFromProductHtml(await getText(fetchFn, p));
-      if (img) return img;
+      const html = await getText(fetchFn, `https://${HOST}/?s=${encodeURIComponent(q)}&post_type=product`);
+      found.push(...rankProducts(html, offer.model).filter((u) => u !== offer.source_url).slice(0, 3));
     } catch (_) {}
+    if (found.length) break;
   }
-  return null;
+  return tryPages(found);
 };
 
 const fileName = (u) => new URL(u).pathname.split("/").pop();
@@ -102,9 +110,9 @@ export const createImageHandler = (getDb, fetchFn = fetch) => async (req) => {
     if (!rows.length) return json({ error: "Offer not found." }, 404);
     const offer = rows[0];
 
-    let img = offer.image_url && IMAGE_URL_RE.test(offer.image_url) ? offer.image_url : null;
+    let img = offer.image_url && IMAGE_URL_RE.test(offer.image_url) && !PLACEHOLDER_RE.test(offer.image_url) ? offer.image_url : null;
     const refresh = url.searchParams.get("refresh") === "1";
-    if (!img && (refresh || !offer.recently_checked)) {
+    if (!img && (refresh || !offer.recently_checked || offer.image_url)) {
       img = await findImageUrl(offer, fetchFn);
       if (img) await db.sql`UPDATE dell_offers SET image_url = ${img}, image_checked_at = NOW() WHERE id = ${id}`;
       else await db.sql`UPDATE dell_offers SET image_checked_at = NOW() WHERE id = ${id}`;

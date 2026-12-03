@@ -4,13 +4,18 @@
 import { cleanOffer } from "../functions/dell-offers.mjs";
 
 // Same device offered again in a newer email gets a new source_ref, so source_ref alone lets repeats in.
-// An offer is a repeat when a live (new or listed) offer already has the same model and either the same
-// Universe Direct product link or, when there is no link, the same processor, memory and storage.
+// An offer is a repeat when a live (new or listed) offer already has the same model and the same
+// processor, memory and storage (or, when those are missing, the same Universe Direct product link).
 const norm = (s) => String(s || "").toLowerCase().replace(/^dell\s+/, "").replace(/[^a-z0-9]+/g, "");
+const specs = (o) => [norm(o.cpu), norm(o.ram), norm(o.storage)];
 const sameDevice = (a, b) => {
   if (norm(a.model) !== norm(b.model)) return false;
+  const sa = specs(a), sb = specs(b);
+  // Same model with the same processor, memory and storage is the same device, even when the emails
+  // link to different Universe Direct pages (a "-a" copy of a product page, for example).
+  if (sa.every(Boolean) && sb.every(Boolean)) return sa.every((x, i) => x === sb[i]);
   if (a.source_url && b.source_url) return a.source_url.replace(/\/+$/, "") === b.source_url.replace(/\/+$/, "");
-  return norm(a.cpu) === norm(b.cpu) && norm(a.ram) === norm(b.ram) && norm(a.storage) === norm(b.storage);
+  return sa.every((x, i) => x === sb[i]);
 };
 
 export const addOffers = async (db, list) => {

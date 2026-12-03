@@ -169,6 +169,7 @@ form h2{font-size:22px;margin-bottom:14px}
   'use strict';
   var API = '/staff/api/dell-offers';
   var API_IMG = '/staff/api/dell-offers-image';
+  var IMG_C = '&c=2'; // bump to make every browser drop old saved supplier photos
   var API_CARD = '/staff/api/dell-offers-card';
   var VAT = 0.15;
   var STATUSES = [['all', 'All'], ['new', 'New'], ['listed', 'Listed'], ['sold', 'Sold'], ['dropped', 'Dropped']];
@@ -267,7 +268,7 @@ form h2{font-size:22px;margin-bottom:14px}
     var img = el('img');
     img.alt = 'Photo of ' + o.model;
     img.decoding = 'async';
-    var q = API_IMG + '?id=' + o.id;
+    var q = API_IMG + '?id=' + o.id + IMG_C;
     img.addEventListener('load', function () { box.className = 'photo has'; });
     img.addEventListener('error', function () { box.className = 'photo'; });
     img.src = q;
@@ -351,8 +352,11 @@ form h2{font-size:22px;margin-bottom:14px}
   function normModel(x) { return String(x || '').toLowerCase().replace(/^dell\s+/, '').replace(/[^a-z0-9]+/g, ''); }
   function sameDevice(a, b) {
     if (normModel(a.model) !== normModel(b.model)) return false;
+    var sa = [a.cpu, a.ram, a.storage].map(normModel), sb = [b.cpu, b.ram, b.storage].map(normModel);
+    var same = sa.every(function (x, k) { return x === sb[k]; });
+    if (sa.every(Boolean) && sb.every(Boolean)) return same;
     if (a.source_url && b.source_url) return a.source_url.replace(/\/+$/, '') === b.source_url.replace(/\/+$/, '');
-    return normModel(a.cpu) === normModel(b.cpu) && normModel(a.ram) === normModel(b.ram) && normModel(a.storage) === normModel(b.storage);
+    return same;
   }
   function keepRank(o) { return (o.published ? 0 : o.status === 'listed' ? 1 : 2) * 1e9 + o.id; }
   function duplicateOf(o) {
@@ -742,7 +746,7 @@ form h2{font-size:22px;margin-bottom:14px}
     $('pnote').textContent = 'Loading the supplier photo…';
     if (typeof pdlg.showModal === 'function') pdlg.showModal(); else pdlg.setAttribute('open', '');
     var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load("800 28px 'Open Sans'"), document.fonts.load("700 56px 'Open Sans'"), document.fonts.load("400 32px 'Open Sans'"), document.fonts.load("600 24px 'Open Sans'")]).catch(function () {}) : Promise.resolve();
-    Promise.all([loadAssets(), loadImg(API_IMG + '?id=' + o.id), fonts]).then(function (r) {
+    Promise.all([loadAssets(), loadImg(API_IMG + '?id=' + o.id + IMG_C), fonts]).then(function (r) {
       if (!pstate || pstate.offer.id !== o.id) return;
       if (!r[0] || !r[0].logo || !r[0].dell) { $('perr').textContent = 'The Poseidon logo or the Dell logo did not load. Refresh the page and try again.'; return; }
       pstate.assets = r[0];
