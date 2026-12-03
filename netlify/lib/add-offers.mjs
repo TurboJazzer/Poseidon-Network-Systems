@@ -1,10 +1,21 @@
 // Adds new Dell offers to the dell_offers table. Used by the hourly Airtable sync.
 // Every offer needs a source_ref; the table has a unique source_ref, so an offer that is already
-// saved is reported as "duplicate" and left alone. New rows always start with status "new".
+// saved is reported as "duplicate" and left alone, and so is a repeat of a live offer (see sameDevice). New rows always start with status "new".
 import { cleanOffer } from "../functions/dell-offers.mjs";
+
+// Same device offered again in a newer email gets a new source_ref, so source_ref alone lets repeats in.
+// An offer is a repeat when a live (new or listed) offer already has the same model and either the same
+// Universe Direct product link or, when there is no link, the same processor, memory and storage.
+const norm = (s) => String(s || "").toLowerCase().replace(/^dell\s+/, "").replace(/[^a-z0-9]+/g, "");
+const sameDevice = (a, b) => {
+  if (norm(a.model) !== norm(b.model)) return false;
+  if (a.source_url && b.source_url) return a.source_url.replace(/\/+$/, "") === b.source_url.replace(/\/+$/, "");
+  return norm(a.cpu) === norm(b.cpu) && norm(a.ram) === norm(b.ram) && norm(a.storage) === norm(b.storage);
+};
 
 export const addOffers = async (db, list) => {
   const results = [];
+  let live = null; // live offers, read once, and extended as this run adds more
   for (const item of list) {
     const ref = item && typeof item === "object" && typeof item.source_ref === "string" ? item.source_ref.trim() : "";
     if (!ref) {
@@ -17,6 +28,14 @@ export const addOffers = async (db, list) => {
       continue;
     }
     const v = checked.value;
+    if (live === null) {
+      live = await db.sql`SELECT id::int AS id, model, cpu, ram, storage, source_url FROM dell_offers WHERE status IN ('new', 'listed')`;
+    }
+    const twin = live.find((o) => sameDevice(o, v));
+    if (twin) {
+      results.push({ source_ref: ref, result: "duplicate", same_as: twin.id });
+      continue;
+    }
     const notes = v.notes || "Added automatically from the Morning Brief.";
     const rows = await db.sql`
       INSERT INTO dell_offers
@@ -28,6 +47,7 @@ export const addOffers = async (db, list) => {
          COALESCE(${v.first_seen}::date, CURRENT_DATE), 'new', ${notes})
       ON CONFLICT (source_ref) DO NOTHING
       RETURNING id::int AS id`;
+    if (rows.length) live.push({ id: rows[0].id, model: v.model, cpu: v.cpu, ram: v.ram, storage: v.storage, source_url: v.source_url });
     results.push(rows.length ? { source_ref: ref, result: "added", id: rows[0].id } : { source_ref: ref, result: "duplicate" });
   }
   return results;

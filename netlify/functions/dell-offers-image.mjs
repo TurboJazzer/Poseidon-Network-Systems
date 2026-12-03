@@ -8,6 +8,7 @@
 // Security: needs the staff sign-in cookie; only reads from www.universedirect.co.za (the address is
 // checked before every fetch); only returns real image types up to 8 MB; read-only apart from saving
 // the picture address on the offer.
+import { createHash } from "node:crypto";
 import { getDatabase } from "@netlify/database";
 import { checkAuth, json, IMAGE_URL_RE } from "./dell-offers.mjs";
 
@@ -116,6 +117,12 @@ export const createImageHandler = (getDb, fetchFn = fetch) => async (req) => {
     }
     if (!img) return json({ error: "No photo found for this offer." }, 404);
 
+    // The picture address on an offer can change (a new photo, a fixed link) while this page address stays
+    // the same, so the browser must check with us each time instead of keeping an old picture for a day.
+    const etag = '"' + createHash("sha1").update(img).digest("hex").slice(0, 20) + '"';
+    if (req.headers.get("if-none-match") === etag && url.searchParams.get("download") !== "1") {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "private, no-cache" } });
+    }
     const res = await fetchFn(img, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
     if (!res.ok) return json({ error: "The photo could not be loaded." }, 502);
     const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -125,7 +132,8 @@ export const createImageHandler = (getDb, fetchFn = fetch) => async (req) => {
 
     const headers = {
       "Content-Type": type,
-      "Cache-Control": "private, max-age=86400",
+      "Cache-Control": "private, no-cache",
+      ETag: etag,
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex, nofollow",
     };

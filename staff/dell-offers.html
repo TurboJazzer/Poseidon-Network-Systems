@@ -346,6 +346,25 @@ form h2{font-size:22px;margin-bottom:14px}
     return /poweredge|\bR\d{3}\b|\bserver\b/i.test(o.model || '') ? 3 : 1;
   }
 
+  // Duplicates: another live (new or listed) offer for the same device. The one to keep is the one on the website,
+  // else the listed one, else the oldest. The others get a red "Duplicate" badge so they can be deleted.
+  function normModel(x) { return String(x || '').toLowerCase().replace(/^dell\s+/, '').replace(/[^a-z0-9]+/g, ''); }
+  function sameDevice(a, b) {
+    if (normModel(a.model) !== normModel(b.model)) return false;
+    if (a.source_url && b.source_url) return a.source_url.replace(/\/+$/, '') === b.source_url.replace(/\/+$/, '');
+    return normModel(a.cpu) === normModel(b.cpu) && normModel(a.ram) === normModel(b.ram) && normModel(a.storage) === normModel(b.storage);
+  }
+  function keepRank(o) { return (o.published ? 0 : o.status === 'listed' ? 1 : 2) * 1e9 + o.id; }
+  function duplicateOf(o) {
+    if (o.status !== 'new' && o.status !== 'listed') return null;
+    var best = null;
+    offers.forEach(function (x) {
+      if (x.id === o.id || (x.status !== 'new' && x.status !== 'listed') || !sameDevice(x, o)) return;
+      if (keepRank(x) < keepRank(o) && (!best || keepRank(x) < keepRank(best))) best = x;
+    });
+    return best;
+  }
+
   function card(o) {
     var c = el('article', 'card');
     var top = el('div', 'top');
@@ -353,6 +372,8 @@ form h2{font-size:22px;margin-bottom:14px}
     var bd = el('span', 'badge s-' + o.status, o.status);
     var stl = o.photo_stale ? el('span', 'badge', 'Photo changed') : null; if (stl) { stl.style.background = '#FEF3C7'; stl.style.color = '#92400E'; }
     if (o.published) { var w = el('span', 'badge s-web', 'On website'); var wrap = el('span'); wrap.style.whiteSpace = 'nowrap'; wrap.appendChild(bd); wrap.appendChild(w); if (stl) wrap.appendChild(stl); top.appendChild(wrap); } else { top.appendChild(bd); if (stl) top.appendChild(stl); }
+    var dup = duplicateOf(o);
+    if (dup) { var db = el('span', 'badge', 'Duplicate'); db.style.background = '#FEE2E2'; db.style.color = '#991B1B'; db.title = 'Same device as another offer (' + (dup.published ? 'on the website' : dup.status) + '). Delete this one.'; top.appendChild(db); }
     c.appendChild(top);
     c.appendChild(photo(o));
     var sp = specLine(o);
