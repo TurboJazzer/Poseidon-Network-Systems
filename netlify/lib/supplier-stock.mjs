@@ -136,22 +136,27 @@ const ORDER = { action: 0, check: 1, info: 2, ok: 3 };
 
 export const buildReport = async (products, fetchFn) => {
   const lines = [];
-  const cache = new Map();
+  // One Universe Direct lookup per model code, run side by side (6 at a time) so the whole check takes a few
+  // seconds instead of a minute: the scheduled function has a 30 second limit and is re-run if it goes over.
+  const cache = new Map(); // code -> { supplier } or { error }
+  const codes = [...new Set(products.map((p) => modelKey(p.name)).filter(Boolean).map((k) => k.code))];
+  let next = 0;
+  const worker = async () => {
+    while (next < codes.length) {
+      const code = codes[next++];
+      try { cache.set(code, { supplier: await fetchSupplierProducts(fetchFn, code) }); }
+      catch (err) { cache.set(code, { error: err && err.message ? err.message : "unknown error" }); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, codes.length) }, worker));
   for (const p of products) {
     const key = modelKey(p.name);
     if (!key) {
       lines.push({ ...classify(p, [], "no model number in the product name"), level: "check" });
       continue;
     }
-    let supplier;
-    let error = null;
-    try {
-      if (!cache.has(key.code)) cache.set(key.code, await fetchSupplierProducts(fetchFn, key.code));
-      supplier = cache.get(key.code);
-    } catch (err) {
-      error = err && err.message ? err.message : "unknown error";
-    }
-    lines.push(classify(p, error ? [] : matchSupplier(key, supplier), error));
+    const hit = cache.get(key.code);
+    lines.push(classify(p, hit.error ? [] : matchSupplier(key, hit.supplier), hit.error || null));
   }
   lines.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
   const count = (l) => lines.filter((x) => x.level === l).length;
@@ -249,6 +254,11 @@ export const runStockCheck = async ({ db, fetchFn = fetch, env = process.env, lo
       mail = "failed";
       log.error("stock-check: email failed:", err && err.message ? err.message : err);
     }
+  }
+  if (mail === "sent") {
+    // Remember that this morning's email went out, so a re-run of the scheduled function does not send another.
+    try { await db.sql`UPDATE stock_check_report SET report = jsonb_set(report, '{emailed}', 'true'::jsonb) WHERE id = 1`; }
+    catch (err) { log.error("stock-check: could not mark the email as sent:", err && err.message ? err.message : err); }
   }
   log.log("stock-check:", JSON.stringify({ counts: report.counts, email: mail }));
   return { ok: true, report, email: mail };

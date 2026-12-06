@@ -11,7 +11,15 @@ import { runStockCheck } from "../lib/supplier-stock.mjs";
 
 export default async () => {
   try {
-    await runStockCheck({ db: getDatabase() });
+    const db = getDatabase();
+    // The platform runs a scheduled function again if the first run is cut off, and each run used to send its own
+    // email. The report is marked as emailed once the email is accepted, so a report from the last 30 minutes that is marked
+    // as emailed means this morning's check has already run and been sent: do nothing. ("Check again now" on the staff page is not affected.)
+    try {
+      const recent = await db.sql`SELECT 1 FROM stock_check_report WHERE id = 1 AND checked_at > NOW() - INTERVAL '30 minutes' AND report->>'emailed' = 'true'`;
+      if (recent.length) { console.log("stock-check: already ran in the last 30 minutes, skipping."); return; }
+    } catch (_) { /* no table or no access: run the check */ }
+    await runStockCheck({ db });
   } catch (err) {
     if (err && err.name === "MissingDatabaseConnectionError") console.log("stock-check: database not connected yet.");
     else console.error("stock-check error:", err && err.message ? err.message : err);
