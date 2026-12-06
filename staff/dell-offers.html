@@ -350,10 +350,26 @@ form h2{font-size:22px;margin-bottom:14px}
   // Duplicates: another live (new or listed) offer for the same device. The one to keep is the one on the website,
   // else the listed one, else the oldest. The others get a red "Duplicate" badge so they can be deleted.
   function normModel(x) { return String(x || '').toLowerCase().replace(/^dell\s+/, '').replace(/[^a-z0-9]+/g, ''); }
+  // Same rule as netlify/lib/device-match.mjs (keep the two in step).
+  function cpuKey(c) {
+    c = String(c || '').toLowerCase();
+    var m = c.match(/xeon\s*(gold|silver|bronze|platinum)?\s*-?\s*([0-9]{4}[a-z+]*)/);
+    if (m) return 'xeon' + (m[1] || '') + m[2];
+    m = c.match(/i([3579])\s*-?\s*(\d{4,5})[a-z]*/);
+    if (m) return 'i' + m[1] + '-' + (m[2].length === 5 ? m[2].slice(0, 2) : m[2].slice(0, 1));
+    m = c.match(/i([3579])\D{0,12}?(\d{1,2})\s*(?:th|st|nd|rd)/);
+    if (m) return 'i' + m[1] + '-' + m[2];
+    return c.replace(/[^a-z0-9]+/g, '');
+  }
+  function ramKey(r) { r = String(r || '').toLowerCase(); var m = r.match(/(\d+)\s*gb/); return m ? m[1] : r.replace(/[^a-z0-9]+/g, ''); }
+  function storageKey(s) {
+    s = String(s || '').toLowerCase(); var m = s.match(/(\d+(?:\.\d+)?)\s*(gb|tb)/);
+    return m ? String(Math.round(Number(m[1]) * (m[2] === 'tb' ? 1000 : 1))) : s.replace(/[^a-z0-9]+/g, '');
+  }
   function sameDevice(a, b) {
     if (normModel(a.model) !== normModel(b.model)) return false;
-    var sa = [a.cpu, a.ram, a.storage].map(normModel), sb = [b.cpu, b.ram, b.storage].map(normModel);
-    var same = sa.every(function (x, k) { return x === sb[k]; });
+    var sa = [cpuKey(a.cpu), ramKey(a.ram), storageKey(a.storage)], sb = [cpuKey(b.cpu), ramKey(b.ram), storageKey(b.storage)];
+    var same = sa.every(function (x, n) { return x === sb[n]; });
     if (sa.every(Boolean) && sb.every(Boolean)) return same;
     if (a.source_url && b.source_url) return a.source_url.replace(/\/+$/, '') === b.source_url.replace(/\/+$/, '');
     return same;
