@@ -5,7 +5,7 @@
 //
 // The refurbished product list below is a fallback copy of /refurbished-dell-equipment.html taken on 10 November 2026,
 // 16:31 (Bangkok time). Normally the chat uses the copy saved in the database instead: the scheduled function
-// chat-stock-sync re-reads the page every 15 minutes and saves it, and the chat only reads that saved copy (it never
+// chat-stock-sync re-reads the page every morning and saves it, and the chat only reads that saved copy (it never
 // reads the page itself). This list is used when nothing is saved yet, the saved copy is over 24 hours old, or the
 // database cannot be reached.
 

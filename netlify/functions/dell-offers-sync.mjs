@@ -1,4 +1,4 @@
-// Runs every hour (scheduled function, no public address). Reads the "Dell offers inbox" table in
+// Runs once a day at 04:00 Bangkok time (21:00 UTC), before the 05:00 photo check and 06:00 stock check (scheduled function, no public address). Reads the "Dell offers inbox" table in
 // Airtable, which the Morning Brief fills, and copies any offer not yet saved into the Dell offers list.
 //
 // Needs these Netlify environment variables:
@@ -81,4 +81,4 @@ export default async () => {
   }
 };
 
-export const config = { schedule: "0 * * * *" };
+export const config = { schedule: "0 21 * * *" };

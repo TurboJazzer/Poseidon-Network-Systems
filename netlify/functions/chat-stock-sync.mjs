@@ -1,7 +1,7 @@
-// Runs every 15 minutes (scheduled function, no public address). Reads the public refurbished Dell page
+// Runs once a day at 06:30 Bangkok time (23:30 UTC), after the morning stock check (scheduled function, no public address). Reads the public refurbished Dell page
 // (/refurbished-dell-equipment.html) and the public feed it uses, and saves the resulting product list in the
 // chat_stock_snapshot table. The website chat reads that saved copy, so new, changed, hidden or sold products
-// reach the chat within about 15 minutes without a new upload.
+// reach the chat each morning without a new upload.
 //
 // The saved copy is only replaced when the page was read successfully and has at least one product,
 // so a failed read never wipes the chat's list. Needs no environment variables.
@@ -39,4 +39,4 @@ export default async () => {
   }
 };
 
-export const config = { schedule: "*/15 * * * *" };
+export const config = { schedule: "30 23 * * *" };

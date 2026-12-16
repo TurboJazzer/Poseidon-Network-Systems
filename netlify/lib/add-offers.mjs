@@ -1,4 +1,4 @@
-// Adds new Dell offers to the dell_offers table. Used by the hourly Airtable sync.
+// Adds new Dell offers to the dell_offers table. Used by the daily morning Airtable sync.
 // Every offer needs a source_ref; the table has a unique source_ref, so an offer that is already
 // saved is reported as "duplicate" and left alone, and so is a repeat of a live offer (see sameDevice). New rows always start with status "new".
 import { cleanOffer } from "../functions/dell-offers.mjs";
