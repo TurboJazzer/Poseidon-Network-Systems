@@ -24,7 +24,7 @@ const KNOWLEDGE_BASE = {
       "Montague Gardens"
     ],
     "phone": "021 300 8278",
-    "whatsapp": "062 788 3650",
+    "whatsapp": "079 894 9289",
     "whatsappNote": "Ask the visitor to click the WhatsApp button on the site (hero section, quote section, or footer) rather than reading out the number.",
     "hours": "Mon to Fri, 07:30 to 17:30",
     "supportModel": "Remote-first via secure remote access (AnyDesk) for troubleshooting and configuration. Onsite visits happen only when a problem cannot be fixed remotely.",
@@ -284,7 +284,7 @@ const KNOWLEDGE_BASE = {
     },
     {
       "question": "How do I request a quote?",
-      "answer": "Use the quote form on the homepage, call 021 300 8278, or message via WhatsApp at +27 62 788 3650. We respond within one business day."
+      "answer": "Use the quote form on the homepage, call 021 300 8278, or message via WhatsApp at +27 79 894 9289. We respond within one business day."
     },
     {
       "question": "Do you deliver?",
@@ -320,7 +320,7 @@ const KNOWLEDGE_BASE = {
     "returns": "Businesses: tell us within 7 days of delivery if anything isn't as ordered. Private buyers can cancel within 7 working days of delivery if the unit is unused and returned undamaged in its original packaging.",
     "voipContract": "Month to month after the initial term, with one calendar month's written notice.",
     "emergencyCalls": "Don't rely on VoIP for 112, 10111 or 10177. Keep a mobile phone available.",
-    "billReview": "Free phone bill review: WhatsApp a photo or PDF of your last phone bill to 062 788 3650 and we send back a one-page comparison with a cloud-based switchboard. No obligation.",
+    "billReview": "Free phone bill review: WhatsApp a photo or PDF of your last phone bill to 079 894 9289 and we send back a one-page comparison with a cloud-based switchboard. No obligation.",
     "noRepairs": "Poseidon does not offer repairs, maintenance or network cabling as a service. Any new cabling is arranged through an installation partner, with Poseidon as the single point of contact. Warranty repairs on refurbished units we sold are covered by the 1-year warranty."
   }
 };
